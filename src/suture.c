@@ -372,6 +372,12 @@ enum su_error su_dispose(struct su_env *env) {
   env->classes_count = 0;
 
   JVM_INVOKE(env->jvmti, ForceGarbageCollection);
+
+  jvmtiCapabilities capabilities = { 0 };
+  if (JVM_INVOKE(env->jvmti, GetCapabilities, &capabilities) == JVMTI_ERROR_NONE)
+    JVM_INVOKE(env->jvmti, RelinquishCapabilities, &capabilities);
+  JVM_INVOKE(env->jvmti, DisposeEnvironment);
+
   JVM_INVOKE(env->jvm, DetachCurrentThread);
 
   const enum su_error flag_status = su_flag_patchb("AllowRedefinitionToAddDeleteMethods", NULL, env->allow_redefinition);
