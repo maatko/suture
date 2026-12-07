@@ -94,14 +94,14 @@ static enum su_error su_disasm_switch(struct su_stream *stream, struct su_insn *
     if ((s4)low > (s4)high)
       return SU_CLASS_CODE_INVALID_SWITCH;
 
-    if (high - low >= (u4)(stream->length - stream->cursor) / sizeof(u4))
+    if (stream->cursor > stream->length || (size_t)(high - low) >= (size_t)(stream->length - stream->cursor) / sizeof(u4))
       return SU_STREAM_AT_END;
 
     count = high - low + 1;
   } else {
     SU_TRY(status, su_stream_r4(stream, &count, 0));
 
-    if (count > (u4)(stream->length - stream->cursor) / (sizeof(u4) * 2))
+    if (stream->cursor > stream->length || (size_t)count > (size_t)(stream->length - stream->cursor) / (sizeof(u4) * 2))
       return SU_STREAM_AT_END;
   }
 
@@ -141,7 +141,7 @@ enum su_error su_disasm_parse(struct su_insn **instructions, void **constant_poo
   if (code_length >= 65536)
     return SU_CLASS_CODE_TOO_LARGE;
 
-  if (code_length > (u4)(code->length - code->cursor))
+  if (code->cursor > code->length || code_length > code->length - code->cursor)
     return SU_STREAM_AT_END;
 
   enum su_error status = SU_OK;

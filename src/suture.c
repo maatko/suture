@@ -101,8 +101,8 @@ enum su_error su_init(struct su_env *env) {
   env->classes = NULL;
   env->classes_count = 0;
 
+  JNIEnv *jni = NULL;
   jsize count;
-  JNIEnv *jni;
   bool attached;
 
   enum su_error status = SU_OK;

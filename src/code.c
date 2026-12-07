@@ -175,8 +175,8 @@ static enum su_error su_code_parse_locals(struct su_local **locals, u2 *locals_c
 
   for (u2 i = 0; i < count; i++) {
     u2 start, length;
-    struct su_local local;
-
+    struct su_local local = { 0 };
+    
     SU_TRY(status, su_stream_r2(stream, &start, 0));
     SU_TRY(status, su_stream_r2(stream, &length, 0));
     SU_TRY(status, su_stream_r2(stream, &local.name, 0));
