@@ -36,6 +36,20 @@ meson setup build
 meson compile -C build
 ```
 
+to build with visual studio, use the visual studio backend and open the generated solution:
+
+```sh
+meson setup build --backend=vs
+meson compile -C build
+```
+
+alternatively, open a [developer command prompt](https://learn.microsoft.com/en-us/visualstudio/ide/reference/command-prompt-powershell) and use the default ninja backend — it will pick up msvc automatically:
+
+```sh
+meson setup build
+meson compile -C build
+```
+
 ## usage
 
 all api functions return `enum su_error`. return values should always be checked — silently ignoring errors can leave the jvm in a partially hooked state that is difficult to diagnose.

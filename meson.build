@@ -32,19 +32,3 @@ suture = static_library(
 	dependencies: jni, 
 	include_directories: include_directories('include')
 )
-
-shared_library(
-	'detour',
-	files('examples/detour.c'),
-	dependencies: jni,
-	include_directories: include_directories('include'),
-	link_with: suture
-)
-
-shared_library(
-	'trampoline',
-	files('examples/trampoline.c'),
-	dependencies: jni,
-	include_directories: include_directories('include'),
-	link_with: suture
-)
