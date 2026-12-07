@@ -47,6 +47,9 @@ static enum su_error su_get_class(struct su_env *env, const char *class_name, st
     return SU_JVM_CLASS_NOT_FOUND;
   }
 
+  if (env->classes_count == UINT16_MAX)
+    return SU_STREAM_TOO_LARGE;
+
   void *buffer = realloc(env->classes, sizeof(struct su_class) * (env->classes_count + 1));
   if (buffer == NULL) {
     JVM_INVOKE(jni, DeleteLocalRef, handle);
@@ -142,6 +145,9 @@ static enum su_error su_create_hook(struct su_env *env, enum su_hook_type type, 
 
   SU_TRY(status, su_get_class(env, class_name, &klass));
 
+  if (klass->hooks_count == UINT16_MAX)
+    return SU_STREAM_TOO_LARGE;
+
   void *hooks_data = realloc(klass->hooks, (klass->hooks_count + 1) * sizeof(struct su_hook));
   if (hooks_data == NULL)
     return SU_MEMORY_ALLOCATION_FAILURE;
@@ -187,9 +193,13 @@ enum su_error su_mdetour(struct su_env *env, jmethodID method, jmethodID *origin
   char *method_name = NULL;
   char *method_signature = NULL;
 
-  JVM_TRY(JVM_INVOKE(env->jvmti, GetMethodDeclaringClass, method, &declaring_class), JVMTI_ERROR_NONE, SU_JVM_GENERIC_FAILURE);
-  JVM_TRY(JVM_INVOKE(env->jvmti, GetClassSignature, declaring_class, &class_name, NULL), JVMTI_ERROR_NONE, SU_JVM_GENERIC_FAILURE);
+  JVM_TRY_CATCH(status, JVM_INVOKE(env->jvmti, GetMethodDeclaringClass, method, &declaring_class), JVMTI_ERROR_NONE, SU_JVM_GENERIC_FAILURE, exit);
+  JVM_TRY_CATCH(status, JVM_INVOKE(env->jvmti, GetClassSignature, declaring_class, &class_name, NULL), JVMTI_ERROR_NONE, SU_JVM_GENERIC_FAILURE, exit);
 
+  if (strlen(class_name) < 2) {
+    status = SU_JVM_GENERIC_FAILURE;
+    goto exit;
+  }
   class_name[strlen(class_name) - 1] = '\0';
 
   JVM_TRY_CATCH(status, JVM_INVOKE(env->jvmti, GetMethodName, method, &method_name, &method_signature, NULL), JVMTI_ERROR_NONE, SU_JVM_GENERIC_FAILURE, exit);
@@ -221,9 +231,13 @@ enum su_error su_mtrampoline(struct su_env *env, jmethodID method, void *functio
   char *method_name = NULL;
   char *method_signature = NULL;
 
-  JVM_TRY(JVM_INVOKE(env->jvmti, GetMethodDeclaringClass, method, &declaring_class), JVMTI_ERROR_NONE, SU_JVM_GENERIC_FAILURE);
-  JVM_TRY(JVM_INVOKE(env->jvmti, GetClassSignature, declaring_class, &class_name, NULL), JVMTI_ERROR_NONE, SU_JVM_GENERIC_FAILURE);
+  JVM_TRY_CATCH(status, JVM_INVOKE(env->jvmti, GetMethodDeclaringClass, method, &declaring_class), JVMTI_ERROR_NONE, SU_JVM_GENERIC_FAILURE, exit);
+  JVM_TRY_CATCH(status, JVM_INVOKE(env->jvmti, GetClassSignature, declaring_class, &class_name, NULL), JVMTI_ERROR_NONE, SU_JVM_GENERIC_FAILURE, exit);
 
+  if (strlen(class_name) < 2) {
+    status = SU_JVM_GENERIC_FAILURE;
+    goto exit;
+  }
   class_name[strlen(class_name) - 1] = '\0';
 
   JVM_TRY_CATCH(status, JVM_INVOKE(env->jvmti, GetMethodName, method, &method_name, &method_signature, NULL), JVMTI_ERROR_NONE, SU_JVM_GENERIC_FAILURE, exit);

@@ -6,8 +6,6 @@
 #include <suture/tracker.h>
 #include <suture/types.h>
 
-#include <assert.h>
-
 #include "internal.h"
 
 #define CONSTANT_Class 7
@@ -115,7 +113,7 @@ exit:
 }
 
 static enum su_error su_transform_skip(struct su_stream *stream, const u4 size) {
-  if (size > (u4)(stream->length - stream->cursor))
+  if (stream->cursor > stream->length || size > stream->length - stream->cursor)
     return SU_STREAM_AT_END;
 
   stream->cursor += size;
@@ -154,7 +152,10 @@ enum su_error su_transform_init(struct su_transform *transform, u1 *buffer, cons
   SU_TRY_CATCH(status, su_stream_r2(&stream, &transform->constant_pool_count, 0), exit);
 
   transform->constant_pool = calloc(transform->constant_pool_count, sizeof(void *));
-  assert((transform->constant_pool_count == 0 || transform->constant_pool != NULL) && "failed to allocate memory for constant pool");
+  if (transform->constant_pool_count != 0 && transform->constant_pool == NULL) {
+    status = SU_MEMORY_ALLOCATION_FAILURE;
+    goto exit;
+  }
 
   for (u2 i = 1; i < transform->constant_pool_count; i++) {
     u1 tag;
@@ -190,7 +191,10 @@ enum su_error su_transform_init(struct su_transform *transform, u1 *buffer, cons
         SU_TRY_CATCH(status, su_stream_r2(&stream, &length, 0), exit);
 
         char *string = malloc(sizeof(char) * (length + 1));
-        assert(string != NULL && "failed to allocate memory for string");
+        if (string == NULL) {
+          status = SU_MEMORY_ALLOCATION_FAILURE;
+          goto exit;
+        }
 
         string[length] = '\0';
         transform->constant_pool[i] = string;
@@ -236,7 +240,10 @@ enum su_error su_transform_init(struct su_transform *transform, u1 *buffer, cons
   SU_TRY_CATCH(status, su_stream_chunk(&stream, &transform->chunks, &transform->methods_chunk), exit);
 
   transform->methods = calloc(methods_count, sizeof(struct su_method));
-  assert((methods_count == 0 || transform->methods != NULL) && "failed to allocate memory for methods");
+  if (methods_count != 0 && transform->methods == NULL) {
+    status = SU_MEMORY_ALLOCATION_FAILURE;
+    goto exit;
+  }
 
   transform->methods_count = methods_count;
 
@@ -265,7 +272,10 @@ enum su_error su_transform_init(struct su_transform *transform, u1 *buffer, cons
     method->desc = strdup(desc);
 
     method->attributes = calloc(attributes_count, sizeof(struct su_attribute));
-    assert((attributes_count == 0 || method->attributes != NULL) && "failed to allocate memory for attributes");
+    if (attributes_count != 0 && method->attributes == NULL) {
+      status = SU_MEMORY_ALLOCATION_FAILURE;
+      goto exit;
+    }
 
     for (u2 j = 0; j < attributes_count; j++) {
       u2 attribute_name;

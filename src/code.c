@@ -45,7 +45,7 @@ static bool su_code_pc(const struct su_code_labels *labels, const struct su_insn
 }
 
 static enum su_error su_code_slice(struct su_stream *stream, const u4 length, struct su_stream *slice) {
-  if (length > (u4)(stream->length - stream->cursor))
+  if (stream->cursor > stream->length || length > stream->length - stream->cursor)
     return SU_STREAM_AT_END;
 
   *slice = (struct su_stream){

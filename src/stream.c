@@ -28,7 +28,8 @@ enum su_error su_stream_rn(struct su_stream *stream, u1 *buffer, const u4 size, 
   if (stream == NULL || buffer == NULL)
     return SU_MISSING_REQUIRED_PARAMETERS;
 
-  if (offset > stream->length - stream->cursor ||
+  if (stream->cursor > stream->length ||
+      offset > stream->length - stream->cursor ||
       size > stream->length - stream->cursor - offset)
     return SU_STREAM_AT_END;
 
@@ -44,7 +45,8 @@ enum su_error su_stream_r1(struct su_stream *stream, u1 *value, const u4 offset)
     return SU_MISSING_REQUIRED_PARAMETERS;
 
   const u4 type_size = sizeof(u1);
-  if (type_size > stream->length - stream->cursor ||
+  if (stream->cursor > stream->length ||
+      type_size > stream->length - stream->cursor ||
       offset > stream->length - stream->cursor - type_size)
     return SU_STREAM_AT_END;
 
@@ -60,13 +62,15 @@ enum su_error su_stream_r2(struct su_stream *stream, u2 *value, const u4 offset)
     return SU_MISSING_REQUIRED_PARAMETERS;
 
   const u4 type_size = sizeof(u2);
-  if (type_size > stream->length - stream->cursor ||
+  if (stream->cursor > stream->length ||
+      type_size > stream->length - stream->cursor ||
       offset > stream->length - stream->cursor - type_size)
     return SU_STREAM_AT_END;
 
   stream->cursor += offset;
 
-  const u2 intern = *(u2 *)(stream->buffer + stream->cursor);
+  u2 intern;
+  memcpy(&intern, stream->buffer + stream->cursor, sizeof(u2));
   (*value) = bswap_16(intern);
 
   stream->cursor += type_size;
@@ -78,13 +82,15 @@ enum su_error su_stream_r4(struct su_stream *stream, u4 *value, const u4 offset)
     return SU_MISSING_REQUIRED_PARAMETERS;
 
   const u4 type_size = sizeof(u4);
-  if (type_size > stream->length - stream->cursor ||
+  if (stream->cursor > stream->length ||
+      type_size > stream->length - stream->cursor ||
       offset > stream->length - stream->cursor - type_size)
     return SU_STREAM_AT_END;
 
   stream->cursor += offset;
 
-  const u4 intern = *(u4 *)(stream->buffer + stream->cursor);
+  u4 intern;
+  memcpy(&intern, stream->buffer + stream->cursor, sizeof(u4));
   (*value) = bswap_32(intern);
 
   stream->cursor += type_size;
@@ -96,13 +102,15 @@ enum su_error su_stream_r8(struct su_stream *stream, u8 *value, const u4 offset)
     return SU_MISSING_REQUIRED_PARAMETERS;
 
   const u4 type_size = sizeof(u8);
-  if (type_size > stream->length - stream->cursor ||
+  if (stream->cursor > stream->length ||
+      type_size > stream->length - stream->cursor ||
       offset > stream->length - stream->cursor - type_size)
     return SU_STREAM_AT_END;
 
   stream->cursor += offset;
 
-  const u8 intern = *(u8 *)(stream->buffer + stream->cursor);
+  u8 intern;
+  memcpy(&intern, stream->buffer + stream->cursor, sizeof(u8));
   (*value) = bswap_64(intern);
 
   stream->cursor += type_size;
@@ -113,7 +121,7 @@ enum su_error su_stream_wn(struct su_stream *stream, const u1 *buffer, const u4 
   if (stream == NULL || buffer == NULL)
     return SU_MISSING_REQUIRED_PARAMETERS;
 
-  if (size > stream->length - stream->cursor || offset > stream->length - stream->cursor - size) {
+  if (stream->cursor > stream->length || size > stream->length - stream->cursor || offset > stream->length - stream->cursor - size) {
     const u8 length = (u8)stream->cursor + size + offset;
     if (length > UINT32_MAX)
       return SU_STREAM_TOO_LARGE;
@@ -139,7 +147,7 @@ enum su_error su_stream_w1(struct su_stream *stream, const u1 value, const u4 of
     return SU_MISSING_REQUIRED_PARAMETERS;
 
   const u4 type_size = sizeof(u1);
-  if (type_size > stream->length - stream->cursor || offset > stream->length - stream->cursor - type_size) {
+  if (stream->cursor > stream->length || type_size > stream->length - stream->cursor || offset > stream->length - stream->cursor - type_size) {
     const u8 length = (u8)stream->cursor + type_size + offset;
     if (length > UINT32_MAX)
       return SU_STREAM_TOO_LARGE;
@@ -165,7 +173,7 @@ enum su_error su_stream_w2(struct su_stream *stream, const u2 value, const u4 of
     return SU_MISSING_REQUIRED_PARAMETERS;
 
   const u4 type_size = sizeof(u2);
-  if (type_size > stream->length - stream->cursor || offset > stream->length - stream->cursor - type_size) {
+  if (stream->cursor > stream->length || type_size > stream->length - stream->cursor || offset > stream->length - stream->cursor - type_size) {
     const u8 length = (u8)stream->cursor + type_size + offset;
     if (length > UINT32_MAX)
       return SU_STREAM_TOO_LARGE;
@@ -180,7 +188,8 @@ enum su_error su_stream_w2(struct su_stream *stream, const u2 value, const u4 of
   }
 
   stream->cursor += offset;
-  *(u2 *)(stream->buffer + stream->cursor) = bswap_16(value);
+  const u2 swapped_16 = bswap_16(value);
+  memcpy(stream->buffer + stream->cursor, &swapped_16, sizeof(u2));
   stream->cursor += type_size;
 
   return SU_OK;
@@ -191,7 +200,7 @@ enum su_error su_stream_w4(struct su_stream *stream, const u4 value, const u4 of
     return SU_MISSING_REQUIRED_PARAMETERS;
 
   const u4 type_size = sizeof(u4);
-  if (type_size > stream->length - stream->cursor || offset > stream->length - stream->cursor - type_size) {
+  if (stream->cursor > stream->length || type_size > stream->length - stream->cursor || offset > stream->length - stream->cursor - type_size) {
     const u8 length = (u8)stream->cursor + type_size + offset;
     if (length > UINT32_MAX)
       return SU_STREAM_TOO_LARGE;
@@ -206,7 +215,8 @@ enum su_error su_stream_w4(struct su_stream *stream, const u4 value, const u4 of
   }
 
   stream->cursor += offset;
-  *(u4 *)(stream->buffer + stream->cursor) = bswap_32(value);
+  const u4 swapped_32 = bswap_32(value);
+  memcpy(stream->buffer + stream->cursor, &swapped_32, sizeof(u4));
   stream->cursor += type_size;
 
   return SU_OK;
@@ -217,7 +227,7 @@ enum su_error su_stream_w8(struct su_stream *stream, const u8 value, const u4 of
     return SU_MISSING_REQUIRED_PARAMETERS;
 
   const u4 type_size = sizeof(u8);
-  if (type_size > stream->length - stream->cursor || offset > stream->length - stream->cursor - type_size) {
+  if (stream->cursor > stream->length || type_size > stream->length - stream->cursor || offset > stream->length - stream->cursor - type_size) {
     const u8 length = (u8)stream->cursor + type_size + offset;
     if (length > UINT32_MAX)
       return SU_STREAM_TOO_LARGE;
@@ -232,7 +242,8 @@ enum su_error su_stream_w8(struct su_stream *stream, const u8 value, const u4 of
   }
 
   stream->cursor += offset;
-  *(u8 *)(stream->buffer + stream->cursor) = bswap_64(value);
+  const u8 swapped_64 = bswap_64(value);
+  memcpy(stream->buffer + stream->cursor, &swapped_64, sizeof(u8));
   stream->cursor += type_size;
 
   return SU_OK;
