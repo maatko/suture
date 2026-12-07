@@ -1,97 +1,105 @@
 <p align="center">
- <img width="200px" src="logo.png" alt="Logo" />
+ <img width="200px" src="logo.png" alt="logo" />
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT">
+  <img src="https://img.shields.io/badge/license-mit-blue.svg" alt="license: mit">
 </p>
 
 # suture
-c powered hooking engine for the jvm
 
-### usage
+a c library for hooking java methods at runtime via jvmti bytecode retransformation.
 
-#### detours
-```c
- static jmethodID original_click_mouse;
- 
- static void JNICALL click_mouse_detour(JNIEnv *env, jobject instance) {
-   printf("click_mouse_detour: called\n");
- 
-   (*env)->CallVoidMethod(env, instance, original_click_mouse);
- }
+## how it works
 
-  ....
+1. **init** — attaches to the running jvm, acquires jvmti retransformation capabilities, and registers a class file load hook.
+2. **register** — declares which methods to hook and with what. no bytecode is modified yet.
+3. **transform** — triggers class retransformation. the load hook parses each target class, rewrites the relevant methods, and hands the modified bytecode back to the jvm.
+4. **dispose** — restores the original class definitions and releases all resources.
 
-  void dll_main(){
-      struct su_env env = { 0 };
-  if (su_init(&env) != SU_OK) {
-    fprintf(stderr, "Failed to initialize the suture library");
-    goto exit;
-  }
+## hook types
 
-  if (su_detour(&env, "net/minecraft/client/Minecraft", "startAttack", "()V", &original_click_mouse, click_mouse_detour) != SU_OK) {
-    fprintf(stderr, "Failed to register method detour hook");
-    goto exit;
-  }
+**detour** — replaces a method entirely. the original body is moved to a generated private method, and the target is marked `native` so it dispatches to your c function. a `jmethodID` to the original is provided so you can still call it.
 
-  enum su_error status = SU_OK;
-  if ((status = su_transform(&env)) != SU_OK) {
-    fprintf(stderr, "Failed to apply the class transforms (%d)", status);
-    goto exit;
-  }
+**trampoline** — injects a call to your c function before the original method body. the original code runs normally after your function returns.
 
-  printf("Transform ok\n");
+## building
 
-  while (!(GetAsyncKeyState(VK_DELETE) & 0x1))
-    Sleep(100);
+requires a jdk (1.8+) and [meson](https://mesonbuild.com/).
 
-exit:
-  su_dispose(&env);
-
-  if (print_leaks())
-    Sleep(2500);
-
-  FreeLibraryAndExitThread((HINSTANCE)lpParams, 0);
-  }
+```sh
+meson setup build
+meson compile -C build
 ```
 
-#### trampolines
+## usage
+
+### detour
+
 ```c
-static void JNICALL click_mouse_trampoline(JNIEnv *env, jobject instance) {
-  printf("click_mouse_trampoline: called\n");
+#include <suture.h>
+
+static jmethodID original;
+
+static void JNICALL hook(JNIEnv *env, jobject self) {
+    printf("intercepted\n");
+    (*env)->CallVoidMethod(env, self, original);
 }
 
-....
+void run() {
+    struct su_env env = { 0 };
+    su_init(&env);
+    su_detour(&env, "com/example/Target", "update", "()V", &original, hook);
+    su_transform(&env);
 
-void dll_main(){
-  struct su_env env = { 0 };
-  if (su_init(&env) != SU_OK) {
-    fprintf(stderr, "Failed to initialize the suture library");
-    goto exit;
-  }
+    // ...
 
-  if (su_trampoline(&env, "a", "b", "()V", click_mouse_trampoline) != SU_OK) {
-    fprintf(stderr, "Failed to register method trampoline hook");
-    goto exit;
-  }
-
-  if (su_transform(&env) != SU_OK) {
-    fprintf(stderr, "Failed to apply the class transforms");
-    goto exit;
-  }
-
-  printf("Transform ok\n");
-
-  while (!(GetAsyncKeyState(VK_DELETE) & 0x1))
-    Sleep(100);
-
-exit:
-  su_dispose(&env);
-
-  if (print_leaks())
-    Sleep(2500);
-
-  FreeLibraryAndExitThread((HINSTANCE)lpParams, 0);
+    su_dispose(&env);
 }
 ```
+
+### trampoline
+
+```c
+static void JNICALL before(JNIEnv *env, jobject self) {
+    printf("before update\n");
+}
+
+void run() {
+    struct su_env env = { 0 };
+    su_init(&env);
+    su_trampoline(&env, "com/example/Target", "update", "()V", before);
+    su_transform(&env);
+
+    // ...
+
+    su_dispose(&env);
+}
+```
+
+### hooking by method id
+
+if you already have a `jmethodID`, use the `m`-prefixed variants:
+
+```c
+su_mdetour(&env, method, &original, hook);
+su_mtrampoline(&env, method, before);
+```
+
+## api
+
+| function | description |
+|---|---|
+| `su_init` | attach to the jvm and acquire jvmti capabilities |
+| `su_detour` | register a detour hook by class and method name |
+| `su_mdetour` | register a detour hook by method id |
+| `su_trampoline` | register a trampoline hook by class and method name |
+| `su_mtrampoline` | register a trampoline hook by method id |
+| `su_transform` | apply all registered hooks |
+| `su_dispose` | restore original classes and release resources |
+
+all functions return `enum su_error` (`SU_OK` on success).
+
+## license
+
+[mit](LICENSE)
