@@ -12,16 +12,20 @@ a c library for hooking java methods at runtime via jvmti bytecode retransformat
 
 ## how it works
 
-1. **init** — attaches to the running jvm, acquires jvmti retransformation capabilities, and registers a class file load hook.
-2. **register** — declares which methods to hook and with what. no bytecode is modified yet.
-3. **transform** — triggers class retransformation. the load hook parses each target class, rewrites the relevant methods, and hands the modified bytecode back to the jvm.
-4. **dispose** — restores the original class definitions and releases all resources.
+suture hooks java methods by rewriting class bytecode at runtime through jvmti's class retransformation mechanism. the library never touches the original class files on disk — all modifications happen in memory when the jvm loads or reloads a class.
 
-## hook types
+the lifecycle follows four steps:
 
-**detour** — replaces a method entirely. the original body is moved to a generated private method, and the target is marked `native` so it dispatches to your c function. a `jmethodID` to the original is provided so you can still call it.
+1. **init** — attaches to the running jvm, acquires jvmti retransformation capabilities, and installs a `ClassFileLoadHook` callback that intercepts class loading.
+2. **register** — records which methods to hook and how. nothing is modified yet — hooks are queued until transform is called.
+3. **transform** — requests the jvm to retransform the target classes. as each class is reloaded, the hook callback receives its raw bytecode, parses the class file structure (constant pool, methods, attributes, code), applies the registered hooks, and returns the modified bytecode to the jvm.
+4. **dispose** — redefines all modified classes back to their original bytecode, unregisters the callback, relinquishes jvmti capabilities, and frees all allocated resources.
 
-**trampoline** — injects a call to your c function before the original method body. the original code runs normally after your function returns.
+### hook types
+
+**detour** — fully replaces a method. the original body is relocated to a generated private method (prefixed `__suture_jump__`), and the target is rewritten as `native` so it dispatches directly to your c function. a `jmethodID` to the relocated original is provided, allowing you to call through to it.
+
+**trampoline** — prepends a native call before the original method body. the library generates a private `native` method with the same parameter signature, inserts the argument loads and an invoke at the top of the original method's bytecode, and adjusts the stack and code attributes accordingly. the original code runs after your function returns.
 
 ## building
 
@@ -34,46 +38,76 @@ meson compile -C build
 
 ## usage
 
+all api functions return `enum su_error`. return values should always be checked — silently ignoring errors can leave the jvm in a partially hooked state that is difficult to diagnose.
+
 ### detour
+
+intercept a method and optionally forward to the original:
 
 ```c
 #include <suture.h>
 
 static jmethodID original;
 
-static void JNICALL hook(JNIEnv *env, jobject self) {
-    printf("intercepted\n");
+static void JNICALL on_attack(JNIEnv *env, jobject self) {
+    printf("attack intercepted\n");
+
+    // forward to the original method
     (*env)->CallVoidMethod(env, self, original);
 }
 
-void run() {
-    struct su_env env = { 0 };
-    su_init(&env);
-    su_detour(&env, "com/example/Target", "update", "()V", &original, hook);
-    su_transform(&env);
+enum su_error setup(struct su_env *env) {
+    enum su_error status = SU_OK;
 
-    // ...
+    status = su_init(env);
+    if (status != SU_OK)
+        return status;
 
-    su_dispose(&env);
+    status = su_detour(env, "net/minecraft/client/Minecraft", "startAttack", "()V", &original, on_attack);
+    if (status != SU_OK)
+        goto cleanup;
+
+    status = su_transform(env);
+    if (status != SU_OK)
+        goto cleanup;
+
+    return SU_OK;
+
+cleanup:
+    su_dispose(env);
+    return status;
 }
 ```
 
 ### trampoline
 
+run code before a method without replacing it:
+
 ```c
-static void JNICALL before(JNIEnv *env, jobject self) {
-    printf("before update\n");
+static void JNICALL before_attack(JNIEnv *env, jobject self) {
+    printf("attack is about to fire\n");
 }
 
-void run() {
-    struct su_env env = { 0 };
-    su_init(&env);
-    su_trampoline(&env, "com/example/Target", "update", "()V", before);
-    su_transform(&env);
+enum su_error setup(struct su_env *env) {
+    enum su_error status = SU_OK;
 
-    // ...
+    status = su_init(env);
+    if (status != SU_OK)
+        return status;
 
-    su_dispose(&env);
+    status = su_trampoline(env, "net/minecraft/client/Minecraft", "startAttack", "()V", before_attack);
+    if (status != SU_OK)
+        goto cleanup;
+
+    status = su_transform(env);
+    if (status != SU_OK)
+        goto cleanup;
+
+    return SU_OK;
+
+cleanup:
+    su_dispose(env);
+    return status;
 }
 ```
 
