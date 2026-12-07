@@ -72,6 +72,11 @@ enum su_error su_hook_detour(const struct su_hook *hook, struct su_transform *tr
 
   jump_attributes = NULL;
 
+  if (code_chunk->next == NULL || jump->chunk->next == NULL) {
+    status = SU_STREAM_INVALID_CHUNK;
+    goto exit;
+  }
+
   code_chunk->prev->next = code_chunk->next;
   code_chunk->next->prev = code_chunk->prev;
 

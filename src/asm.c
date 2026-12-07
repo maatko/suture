@@ -177,19 +177,26 @@ static u4 su_asm_size(const struct su_insn *insn, const u4 pc, const bool wide) 
   return 0;
 }
 
-static enum su_error su_asm_layout(struct su_insn *instructions, const bool *wide, u4 *code_length) {
+static enum su_error su_asm_layout(struct su_insn *instructions, const bool *wide, u4 *code_length, u4 *insn_count) {
   u4 pc = 0;
   u4 index = 0;
 
   for (struct su_insn *insn = instructions; insn != NULL; insn = insn->next) {
+    if (insn_count != NULL) {
+      const enum su_error status = su_asm_check(insn);
+      if (status != SU_OK) return status;
+    }
+
     insn->pc = (u2)pc;
-    pc += su_asm_size(insn, pc, wide[index++]);
+    pc += su_asm_size(insn, pc, wide != NULL && wide[index]);
+    index++;
 
     if (pc > UINT16_MAX)
       return SU_CLASS_CODE_TOO_LARGE;
   }
 
   *code_length = pc;
+  if (insn_count != NULL) *insn_count = index;
   return SU_OK;
 }
 
@@ -406,21 +413,16 @@ enum su_error su_asm_build(struct su_insn *instructions, struct su_stream *strea
 
   enum su_error status = SU_OK;
 
-  u4 count = 0;
-  for (const struct su_insn *insn = instructions; insn != NULL; insn = insn->next) {
-    SU_TRY(status, su_asm_check(insn));
-    count++;
-  }
-
   struct su_stream code = { 0 };
   struct su_insn **labels = NULL;
+
+  u4 count = 0;
+  u4 length = 0;
+  SU_TRY(status, su_asm_layout(instructions, NULL, &length, &count));
 
   bool *wide = calloc(count, sizeof(bool));
   if (wide == NULL)
     return SU_MEMORY_ALLOCATION_FAILURE;
-
-  u4 length = 0;
-  SU_TRY_CATCH(status, su_asm_layout(instructions, wide, &length), exit);
 
   labels = calloc(length, sizeof(struct su_insn *));
   if (labels == NULL) {
@@ -464,7 +466,7 @@ enum su_error su_asm_build(struct su_insn *instructions, struct su_stream *strea
     }
 
     if (changed) {
-      SU_TRY_CATCH(status, su_asm_layout(instructions, wide, &length), exit);
+      SU_TRY_CATCH(status, su_asm_layout(instructions, wide, &length, NULL), exit);
     }
   }
 
@@ -475,6 +477,7 @@ enum su_error su_asm_build(struct su_insn *instructions, struct su_stream *strea
   }
 
   code.length = length;
+  code.capacity = length;
 
   u4 index = 0;
   for (const struct su_insn *insn = instructions; insn != NULL; insn = insn->next, index++) {

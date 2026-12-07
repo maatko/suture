@@ -9,6 +9,7 @@ struct su_stream {
   u4 cursor;
   u4 length;
   u4 chunk;
+  u4 capacity;
 };
 
 struct  su_chunk {

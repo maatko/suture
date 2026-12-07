@@ -598,7 +598,11 @@ enum su_error su_code_build(const struct su_code *code, struct su_stream *stream
   const bool local_types = code->local_types_count > 0 || code->local_types_name != 0;
   const bool frames = frames_count > 0 || code->frames_name != 0;
 
-  const u2 attributes_count = code->attributes_count + lines + locals + local_types + frames;
+  const u4 total_attributes = (u4)code->attributes_count + lines + locals + local_types + frames;
+  if (total_attributes > UINT16_MAX)
+    return SU_CLASS_CODE_INVALID_ATTRIBUTE;
+
+  const u2 attributes_count = (u2)total_attributes;
 
   u4 attribute;
   SU_TRY_CATCH(status, su_code_begin(stream, code->name, &attribute), exit);
@@ -629,6 +633,9 @@ enum su_error su_code_build(const struct su_code *code, struct su_stream *stream
   }
 
   if (frames) {
+    if (frames_count > UINT16_MAX)
+      return SU_CLASS_CODE_INVALID_FRAME;
+
     SU_TRY_CATCH(status, su_code_build_frames(code, stream, &labels, (u2)frames_count), exit);
   }
 

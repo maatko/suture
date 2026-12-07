@@ -108,7 +108,7 @@ exit:
 
   JVM_FREE(jvmti, old_bytes);
 
-  if (status != SU_OK)
+  if (status != SU_OK && env->error == SU_OK)
     env->error = status;
 }
 
@@ -270,6 +270,11 @@ enum su_error su_transform_init(struct su_transform *transform, u1 *buffer, cons
 
     method->name = strdup(name);
     method->desc = strdup(desc);
+
+    if (method->name == NULL || method->desc == NULL) {
+      status = SU_MEMORY_ALLOCATION_FAILURE;
+      goto exit;
+    }
 
     method->attributes = calloc(attributes_count, sizeof(struct su_attribute));
     if (attributes_count != 0 && method->attributes == NULL) {
@@ -451,9 +456,7 @@ enum su_error su_add_method(struct su_transform *transform, const char *name, co
   SU_TRY_CATCH(status, su_stream_w2(&method_chunk->stream, name_index, 0), exit);
   SU_TRY_CATCH(status, su_stream_w2(&method_chunk->stream, desc_index, 0), exit);
 
-  struct su_chunk *last_chunk = transform->methods_chunk;
-  while (last_chunk->next != NULL)
-    last_chunk = last_chunk->next;
+  struct su_chunk *last_chunk = transform->chunks->prev;
 
   if (last_chunk == transform->methods_chunk) {
     status = SU_STREAM_INVALID_CHUNK;
