@@ -1,11 +1,6 @@
-project('suture', 'c', 'java', default_options : ['c_std=c11'])
+project('suture', 'c', 'java', version: '1.0', default_options : ['c_std=c11'])
 
-cc = meson.get_compiler('c')
-
-clang = find_program('clang', required: false)
-if clang.found() and cc.get_id() != 'clang'
-  message('clang found but not the active compiler — consider: CC=clang meson setup build')
-endif
+includedir =  include_directories('include')
 
 jni = dependency('jni', version: '>=1.8', modules: ['jvm'], required: true)
 
@@ -26,9 +21,17 @@ includes = files(
 	'include/suture/asm.h', 'include/suture/code.h'
 )
 
-static_library(
+libsuture = static_library(
 	'suture',
 	sources + includes,
 	dependencies: jni, 
-	include_directories: include_directories('include')
+	include_directories:includedir
 )
+
+suturedep = declare_dependency(
+    link_with: libsuture,
+    include_directories: includedir,
+	dependencies: [jni]
+)
+
+meson.override_dependency('suture', suturedep)
