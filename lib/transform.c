@@ -1,7 +1,6 @@
 #include <suture/transform.h>
 
 #include <suture.h>
-#include <suture/opcodes.h>
 #include <suture/stream.h>
 #include <suture/tracker.h>
 #include <suture/types.h>

@@ -10,11 +10,11 @@ endif
 jni = dependency('jni', version: '>=1.8', modules: ['jvm'], required: true)
 
 sources = files(
-	'src/suture.c', 'src/hook.c',
-	'src/flag.c', 'src/transform.c',
-	'src/stream.c', 'src/disasm.c',
-	'src/asm.c', 'src/code.c',
-	'src/tracker.c', 'src/internal.h'
+	'lib/suture.c', 'lib/hook.c',
+	'lib/flag.c', 'lib/transform.c',
+	'lib/stream.c', 'lib/disasm.c',
+	'lib/asm.c', 'lib/code.c',
+	'lib/tracker.c', 'lib/internal.h'
 )
 
 includes = files(
@@ -26,7 +26,7 @@ includes = files(
 	'include/suture/asm.h', 'include/suture/code.h'
 )
 
-suture = static_library(
+static_library(
 	'suture',
 	sources + includes,
 	dependencies: jni, 
