@@ -17,4 +17,21 @@ public class Sample {
         }
         return value;
     }
+
+    public static int dispatch(int op, int x) {
+        try {
+            switch (op) {
+                case 0:
+                    return x + 1;
+                case 1:
+                    return x - 1;
+                case 2:
+                    return x * 2;
+                default:
+                    return x;
+            }
+        } catch (RuntimeException e) {
+            return -1;
+        }
+    }
 }

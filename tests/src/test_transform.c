@@ -1,5 +1,4 @@
 #include <stdio.h>
-#include <stdlib.h>
 
 #include "test.h"
 #include "util.h"
@@ -8,7 +7,6 @@
 #include <suture/hook.h>
 #include <suture/tracker.h>
 
-// init copies class data into its own chunks, so a throwaway copy is enough
 static void test_round_trip(const u1 *class_bytes, const u4 class_len) {
   u1 *scratch = dup_bytes(class_bytes, class_len);
   CHECK(scratch != NULL);
@@ -22,7 +20,6 @@ static void test_round_trip(const u1 *class_bytes, const u4 class_len) {
   u4 rebuilt_len = 0;
   CHECK_OK(su_transform_build(&transform, &rebuilt, &rebuilt_len));
 
-  // with no hooks applied, rebuild must reproduce the class byte-for-byte
   CHECK_EQ(rebuilt_len, class_len);
   if (rebuilt != NULL && rebuilt_len == class_len)
     CHECK_EQ(memcmp(rebuilt, class_bytes, class_len), 0);
@@ -32,8 +29,6 @@ static void test_round_trip(const u1 *class_bytes, const u4 class_len) {
   free(scratch);
 }
 
-// apply a tail trampoline to one method, then assert the rebuilt class is still
-// structurally valid and carries the generated jump method
 static void test_tail(const u1 *class_bytes, const u4 class_len, const char *name, const char *desc) {
   u1 *scratch = dup_bytes(class_bytes, class_len);
   CHECK(scratch != NULL);

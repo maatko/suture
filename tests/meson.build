@@ -43,3 +43,26 @@ test_interface = executable(
 	dependencies: suturedep
 )
 test('interface', test_interface, args: [classes['Service']])
+
+test_detour = executable(
+	'test_detour', 'src/test_detour.c',
+	include_directories: test_inc,
+	link_with: testutil,
+	dependencies: suturedep
+)
+test('detour', test_detour, args: [classes['Sample']])
+
+test_code = executable(
+	'test_code', 'src/test_code.c',
+	include_directories: test_inc,
+	link_with: testutil,
+	dependencies: suturedep
+)
+test('code', test_code, args: [classes['Sample']])
+
+test_malformed = executable(
+	'test_malformed', 'src/test_malformed.c',
+	include_directories: test_inc,
+	dependencies: suturedep
+)
+test('malformed', test_malformed)

@@ -1,5 +1,4 @@
 #include <stdio.h>
-#include <stdlib.h>
 
 #include "test.h"
 #include "util.h"
@@ -9,7 +8,6 @@
 #include <suture/opcodes.h>
 #include <suture/tracker.h>
 
-// hooking any method on an interface must be refused
 static void test_interface_rejected(const u1 *class_bytes, const u4 class_len) {
   u1 *scratch = dup_bytes(class_bytes, class_len);
   CHECK(scratch != NULL);
