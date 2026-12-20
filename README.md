@@ -218,6 +218,20 @@ su_mdetour(&env, method, &original, hook);
 su_mtrampoline(&env, method, SU_HOOK_HEAD, before);
 ```
 
+### dumping transformed classes
+
+to inspect what suture produced, set `dump_directory` on the env after `su_init`
+and before `su_transform`. every transformed class is written there as
+`<dotted-class-name>.class` (e.g. `net.minecraft.client.Minecraft.class`), ready
+to open in a decompiler or `javap`. leave it `NULL` (the default) to disable.
+
+```c
+status = su_init(&env);
+// ...register hooks...
+env.dump_directory = "C:\\suture_dumps"; // the directory must already exist
+status = su_transform(&env);
+```
+
 ## api
 
 | function | description |

@@ -8,6 +8,41 @@
 #include "constant.h"
 #include "internal.h"
 
+#include <stdio.h>
+
+// write a transformed class to <directory>/<dotted-class-name>.class for
+// debugging; '/' in the internal name becomes '.' so every class is one flat
+// file. best-effort: failures are ignored so a bad path never breaks hooking
+static void su_dump_class(const char *directory, const char *name, const u1 *bytes, const u4 length) {
+  if (directory == NULL || name == NULL || bytes == NULL)
+    return;
+
+  const size_t dir_len = strlen(directory);
+  const size_t name_len = strlen(name);
+
+  char *path = malloc(dir_len + 1 + name_len + sizeof(".class"));
+  if (path == NULL)
+    return;
+
+  size_t cursor = 0;
+  memcpy(path + cursor, directory, dir_len);
+  cursor += dir_len;
+  path[cursor++] = '/';
+
+  for (size_t i = 0; i < name_len; i++)
+    path[cursor++] = name[i] == '/' ? '.' : name[i];
+
+  memcpy(path + cursor, ".class", sizeof(".class"));
+
+  FILE *file = fopen(path, "wb");
+  if (file != NULL) {
+    fwrite(bytes, 1, length, file);
+    fclose(file);
+  }
+
+  free(path);
+}
+
 void JNICALL su_transform_class_file_load_hook(jvmtiEnv *jvmti, JNIEnv *jni, jclass class_being_redefined, jobject loader, const char *name, jobject protection_domain, jint class_data_len, const unsigned char *class_data, jint *new_class_data_len, unsigned char **new_class_data) {
   struct su_env *env = NULL;
   enum su_error status = SU_OK;
@@ -73,6 +108,10 @@ void JNICALL su_transform_class_file_load_hook(jvmtiEnv *jvmti, JNIEnv *jni, jcl
   }
 
   SU_TRY_CATCH(status, su_transform_build(&transform, &transformed_buffer, &transformed_buffer_len), exit);
+
+  if (env->dump_directory != NULL)
+    su_dump_class(env->dump_directory, name, transformed_buffer, transformed_buffer_len);
+
   JVM_TRY_CATCH(status, JVM_INVOKE(jvmti, Allocate, (jlong)transformed_buffer_len, &jvmti_buffer), JVMTI_ERROR_NONE, SU_MEMORY_ALLOCATION_FAILURE, exit);
 
   memcpy(jvmti_buffer, transformed_buffer, transformed_buffer_len);

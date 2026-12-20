@@ -20,6 +20,10 @@ struct su_env {
   u2 classes_count;
 
   bool allow_redefinition;
+
+  // when non-NULL, each transformed class is written to this directory as
+  // <dotted-class-name>.class; set it after su_init and before su_transform
+  const char *dump_directory;
 };
 
 #ifdef __cplusplus
