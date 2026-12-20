@@ -126,7 +126,6 @@ enum su_error su_init(struct su_env *env) {
   JVM_TRY(JVM_INVOKE(env->jvmti, SetEventCallbacks, &callbacks, sizeof(callbacks)), JVMTI_ERROR_NONE, SU_JVM_GENERIC_FAILURE);
   JVM_TRY(JVM_INVOKE(env->jvmti, SetEventNotificationMode, JVMTI_ENABLE, JVMTI_EVENT_CLASS_FILE_LOAD_HOOK, NULL), JVMTI_ERROR_NONE, SU_JVM_GENERIC_FAILURE);
 
-  // the flag was added in java 13, the versions before it always allow methods to be added
   status = su_flag_patchb("AllowRedefinitionToAddDeleteMethods", &env->allow_redefinition, true);
   if (status == SU_JVM_FLAG_NOT_FOUND)
     status = SU_OK;
@@ -235,6 +234,7 @@ static enum su_error su_create_before_hook(struct su_env *env, const char *class
   hook->type = SU_HOOK_BEFORE;
   hook->before_opcode = site->opcode;
   hook->before_occurrence = site->occurrence;
+  hook->before_place = site->place;
   hook->name = strdup(method_name);
   hook->signature = strdup(method_signature);
   hook->jump = su_hook_jump_name(method_name);
@@ -373,6 +373,9 @@ enum su_error su_before(struct su_env *env, const char *class_name, const char *
   for (u2 i = 0; i < sources_count; i++) {
     if (sources[i].descriptor == NULL || sources[i].descriptor[0] == '\0')
       return SU_MISSING_REQUIRED_PARAMETERS;
+
+    if (site->place == SU_PLACE_AFTER && sources[i].kind == SU_SOURCE_ARGUMENT)
+      return SU_DETOUR_INVALID_TARGET;
   }
 
   return su_create_before_hook(env, class_name, method_name, method_signature, site, sources, sources_count, function);

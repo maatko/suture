@@ -153,6 +153,10 @@ run native code before matching instructions inside a method. a `struct su_site`
 - `opcode` — the instruction to match.
 - `owner` / `name` / `descriptor` — an optional callee filter for invokes; leave a field `NULL` to match anything. a filter only matches invoke instructions.
 - `occurrence` — `SU_MATCH_ALL` (the default) to fire before every match, or the 1-based position among the matches to pick a single site when the method has several identical calls.
+- `place` — where the native call goes relative to the matched instruction:
+  - `SU_PLACE_BEFORE` (the default) — run the native, then the instruction. argument capture works here.
+  - `SU_PLACE_AFTER` — run the instruction, then the native. local sources only; an invoke's arguments are already consumed, so `SU_SOURCE_ARGUMENT` is rejected — use `SU_PLACE_BEFORE` to see a call's arguments.
+  - `SU_PLACE_REPLACE` — drop the instruction and run the native in its place. supported for void invoke instructions only, so the operand stack stays balanced; both source kinds work.
 
 what your native receives is an ordered list of argument sources. each source is either a method local or an argument of the matched call, with its jvm type descriptor:
 

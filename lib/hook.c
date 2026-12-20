@@ -419,7 +419,22 @@ static u2 su_source_width(const char descriptor) {
   return (descriptor == 'J' || descriptor == 'D') ? 2 : 1;
 }
 
-static enum su_error su_hook_capture(struct su_code *code, struct su_insn *insn, const struct su_hook *hook, const u2 jump_index, const char *callee, const bool has_receiver) {
+static enum su_error su_hook_simple(struct su_code *code, struct su_insn *position, const struct su_hook *hook, const u2 jump_index) {
+  enum su_error status = SU_OK;
+
+  for (u2 i = 0; i < hook->sources_count; i++) {
+    const struct su_source *source = &hook->sources[i];
+    SU_TRY(status, su_hook_var(code, position, su_source_load(source->descriptor[0]), source->index));
+  }
+
+  struct su_insn *call = NULL;
+  SU_TRY(status, su_asm_insn(&call, INVOKESTATIC));
+
+  call->method.constant = jump_index;
+  return su_asm_insert_before(&code->instructions, position, call);
+}
+
+static enum su_error su_hook_capture(struct su_code *code, struct su_insn *position, const struct su_hook *hook, const u2 jump_index, const char *callee, const bool has_receiver, const bool reload) {
   enum su_error status = SU_OK;
 
   char params[256];
@@ -438,10 +453,10 @@ static enum su_error su_hook_capture(struct su_code *code, struct su_insn *insn,
   }
 
   for (int i = params_count - 1; i >= 0; i--)
-    SU_TRY(status, su_hook_var(code, insn, su_source_store(params[i]), slots[i]));
+    SU_TRY(status, su_hook_var(code, position, su_source_store(params[i]), slots[i]));
 
   if (has_receiver)
-    SU_TRY(status, su_hook_var(code, insn, ASTORE, receiver_slot));
+    SU_TRY(status, su_hook_var(code, position, ASTORE, receiver_slot));
 
   for (u2 i = 0; i < hook->sources_count; i++) {
     const struct su_source *source = &hook->sources[i];
@@ -450,9 +465,9 @@ static enum su_error su_hook_capture(struct su_code *code, struct su_insn *insn,
       if (source->index >= (u2)params_count)
         return SU_CLASS_CODE_INVALID_OPERAND;
 
-      SU_TRY(status, su_hook_var(code, insn, su_source_load(params[source->index]), slots[source->index]));
+      SU_TRY(status, su_hook_var(code, position, su_source_load(params[source->index]), slots[source->index]));
     } else {
-      SU_TRY(status, su_hook_var(code, insn, su_source_load(source->descriptor[0]), source->index));
+      SU_TRY(status, su_hook_var(code, position, su_source_load(source->descriptor[0]), source->index));
     }
   }
 
@@ -460,15 +475,22 @@ static enum su_error su_hook_capture(struct su_code *code, struct su_insn *insn,
   SU_TRY(status, su_asm_insn(&call, INVOKESTATIC));
 
   call->method.constant = jump_index;
-  SU_TRY(status, su_asm_insert_before(&code->instructions, insn, call));
+  SU_TRY(status, su_asm_insert_before(&code->instructions, position, call));
 
-  if (has_receiver)
-    SU_TRY(status, su_hook_var(code, insn, ALOAD, receiver_slot));
+  if (reload) {
+    if (has_receiver)
+      SU_TRY(status, su_hook_var(code, position, ALOAD, receiver_slot));
 
-  for (int i = 0; i < params_count; i++)
-    SU_TRY(status, su_hook_var(code, insn, su_source_load(params[i]), slots[i]));
+    for (int i = 0; i < params_count; i++)
+      SU_TRY(status, su_hook_var(code, position, su_source_load(params[i]), slots[i]));
+  }
 
   return status;
+}
+
+static bool su_hook_returns_void(const char *descriptor) {
+  const char *end = strchr(descriptor, ')');
+  return end != NULL && end[1] == 'V' && end[2] == '\0';
 }
 
 enum su_error su_hook_before(const struct su_hook *hook, struct su_transform *transform, struct su_method *method) {
@@ -519,49 +541,68 @@ enum su_error su_hook_before(const struct su_hook *hook, struct su_transform *tr
 
   const bool filtered = hook->before_owner != NULL || hook->before_name != NULL || hook->before_desc != NULL;
 
+  const bool needs_callee = filtered || captures || hook->before_place == SU_PLACE_REPLACE;
+
   u2 ordinal = 0;
   u2 matched = 0;
-  for (struct su_insn *insn = code.instructions; insn != NULL; insn = insn->next) {
-    if (insn->opcode != hook->before_opcode)
+
+  struct su_insn *insn = code.instructions;
+  while (insn != NULL) {
+    struct su_insn *next = insn->next;
+
+    if (insn->opcode != hook->before_opcode) {
+      insn = next;
       continue;
+    }
 
     const char *owner = NULL, *name = NULL, *descriptor = NULL;
-    if (filtered || captures) {
-      if (insn->type != SU_INSN_METHOD)
+    if (needs_callee) {
+      if (insn->type != SU_INSN_METHOD || su_cp_methodref(pool, transform->constant_pool, transform->constant_pool_count, insn->method.constant, &owner, &name, &descriptor) != SU_OK) {
+        insn = next;
         continue;
-      if (su_cp_methodref(pool, transform->constant_pool, transform->constant_pool_count, insn->method.constant, &owner, &name, &descriptor) != SU_OK)
-        continue;
+      }
     }
 
     if (filtered) {
-      if (hook->before_owner != NULL && strcmp(owner, hook->before_owner) != 0)
+      if ((hook->before_owner != NULL && strcmp(owner, hook->before_owner) != 0) || (hook->before_name != NULL && strcmp(name, hook->before_name) != 0) || (hook->before_desc != NULL && strcmp(descriptor, hook->before_desc) != 0)) {
+        insn = next;
         continue;
-      if (hook->before_name != NULL && strcmp(name, hook->before_name) != 0)
-        continue;
-      if (hook->before_desc != NULL && strcmp(descriptor, hook->before_desc) != 0)
-        continue;
+      }
     }
 
-    const u2 position = ordinal++;
-    if (hook->before_occurrence != SU_MATCH_ALL && (u2)(hook->before_occurrence - 1) != position)
+    if (hook->before_occurrence != SU_MATCH_ALL && (u2)(hook->before_occurrence - 1) != ordinal++) {
+      insn = next;
       continue;
+    }
 
-    if (captures) {
-      SU_TRY_CATCH(status, su_hook_capture(&code, insn, hook, jump_index, descriptor, insn->opcode != INVOKESTATIC), exit);
-    } else {
-      for (u2 i = 0; i < hook->sources_count; i++) {
-        const struct su_source *source = &hook->sources[i];
-        SU_TRY_CATCH(status, su_hook_var(&code, insn, su_source_load(source->descriptor[0]), source->index), exit);
-      }
+    const bool has_receiver = insn->opcode != INVOKESTATIC;
 
-      struct su_insn *call = NULL;
-      SU_TRY_CATCH(status, su_asm_insn(&call, INVOKESTATIC), exit);
+    switch (hook->before_place) {
+      case SU_PLACE_REPLACE:
+        if (!su_hook_returns_void(descriptor)) {
+          status = SU_DETOUR_INVALID_TARGET;
+          goto exit;
+        }
 
-      call->method.constant = jump_index;
-      SU_TRY_CATCH(status, su_asm_insert_before(&code.instructions, insn, call), exit);
+        SU_TRY_CATCH(status, su_hook_capture(&code, next, hook, jump_index, descriptor, has_receiver, false), exit);
+        insn->type = SU_INSN;
+        insn->opcode = NOP;
+        break;
+      case SU_PLACE_AFTER:
+        SU_TRY_CATCH(status, su_hook_simple(&code, next, hook, jump_index), exit);
+        break;
+      case SU_PLACE_BEFORE:
+      default:
+        if (captures) {
+          SU_TRY_CATCH(status, su_hook_capture(&code, insn, hook, jump_index, descriptor, has_receiver, true), exit);
+        } else {
+          SU_TRY_CATCH(status, su_hook_simple(&code, insn, hook, jump_index), exit);
+        }
+        break;
     }
 
     matched++;
+    insn = next;
   }
 
   if (matched > 0) {

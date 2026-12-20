@@ -23,6 +23,12 @@ enum su_hook_point {
   SU_HOOK_TAIL
 };
 
+enum su_hook_place {
+  SU_PLACE_BEFORE,
+  SU_PLACE_AFTER,
+  SU_PLACE_REPLACE
+};
+
 enum su_source_kind {
   SU_SOURCE_LOCAL,
   SU_SOURCE_ARGUMENT
@@ -45,6 +51,9 @@ struct su_site {
 
   // SU_MATCH_ALL, or the 1-based position among the matches to inject before
   u2 occurrence;
+
+  // whether to run before, after, or in place of the matched instruction
+  enum su_hook_place place;
 };
 
 struct su_hook {
@@ -65,6 +74,7 @@ struct su_hook {
   char *before_name;
   char *before_desc;
   u2 before_occurrence;
+  enum su_hook_place before_place;
 
   struct su_source *sources;
   u2 sources_count;
