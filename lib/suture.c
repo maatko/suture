@@ -134,7 +134,7 @@ enum su_error su_init(struct su_env *env) {
   return status;
 }
 
-static enum su_error su_create_hook(struct su_env *env, enum su_hook_type type, const char *class_name, const char *method_name, const char *method_signature, jmethodID *original, void *function) {
+static enum su_error su_create_hook(struct su_env *env, enum su_hook_type type, enum su_hook_point point, const char *class_name, const char *method_name, const char *method_signature, jmethodID *original, void *function) {
   if (method_name[0] == '<')
     return SU_DETOUR_INVALID_TARGET;
   if (method_signature[0] != '(' || strchr(method_signature, ')') == NULL)
@@ -156,6 +156,7 @@ static enum su_error su_create_hook(struct su_env *env, enum su_hook_type type, 
 
   struct su_hook *hook = &klass->hooks[klass->hooks_count];
   hook->type = type;
+  hook->point = point;
   hook->name = strdup(method_name);
   hook->signature = strdup(method_signature);
   hook->jump = su_hook_jump_name(method_name);
@@ -179,7 +180,7 @@ enum su_error su_detour(struct su_env *env, const char *class_name, const char *
   if (env == NULL || class_name == NULL || method_name == NULL || method_signature == NULL || function == NULL)
     return SU_MISSING_REQUIRED_PARAMETERS;
 
-  return su_create_hook(env, SU_HOOK_DETOUR, class_name, method_name, method_signature, original_method, function);
+  return su_create_hook(env, SU_HOOK_DETOUR, SU_HOOK_HEAD, class_name, method_name, method_signature, original_method, function);
 }
 
 enum su_error su_mdetour(struct su_env *env, jmethodID method, jmethodID *original_method, void *function) {
@@ -213,14 +214,14 @@ exit:
   return status;
 }
 
-enum su_error su_trampoline(struct su_env *env, const char *class_name, const char *method_name, const char *method_signature, void *function) {
+enum su_error su_trampoline(struct su_env *env, const char *class_name, const char *method_name, const char *method_signature, enum su_hook_point point, void *function) {
   if (env == NULL || class_name == NULL || method_name == NULL || method_signature == NULL || function == NULL)
     return SU_MISSING_REQUIRED_PARAMETERS;
 
-  return su_create_hook(env, SU_HOOK_TRAMPOLINE, class_name, method_name, method_signature, NULL, function);
+  return su_create_hook(env, SU_HOOK_TRAMPOLINE, point, class_name, method_name, method_signature, NULL, function);
 }
 
-enum su_error su_mtrampoline(struct su_env *env, jmethodID method, void *function) {
+enum su_error su_mtrampoline(struct su_env *env, jmethodID method, enum su_hook_point point, void *function) {
   if (env == NULL || function == NULL)
     return SU_MISSING_REQUIRED_PARAMETERS;
 
@@ -241,7 +242,7 @@ enum su_error su_mtrampoline(struct su_env *env, jmethodID method, void *functio
   class_name[strlen(class_name) - 1] = '\0';
 
   JVM_TRY_CATCH(status, JVM_INVOKE(env->jvmti, GetMethodName, method, &method_name, &method_signature, NULL), JVMTI_ERROR_NONE, SU_JVM_GENERIC_FAILURE, exit);
-  SU_TRY_CATCH(status, su_trampoline(env, class_name + 1, method_name, method_signature, function), exit);
+  SU_TRY_CATCH(status, su_trampoline(env, class_name + 1, method_name, method_signature, point, function), exit);
 
 exit:
   JVM_FREE(env->jvmti, class_name);

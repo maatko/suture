@@ -104,6 +104,17 @@ exit:
   return status;
 }
 
+static bool su_hook_is_return(const u1 opcode) {
+  return opcode >= IRETURN && opcode <= RETURN;
+}
+
+static u2 su_hook_return_size(const u1 opcode) {
+  if (opcode == RETURN)
+    return 0;
+
+  return (opcode == LRETURN || opcode == DRETURN) ? 2 : 1;
+}
+
 enum su_error su_hook_trampoline(const struct su_hook *hook, struct su_transform *transform, struct su_method *method) {
   if (hook == NULL || transform == NULL || method == NULL)
     return SU_MISSING_REQUIRED_PARAMETERS;
@@ -142,11 +153,29 @@ enum su_error su_hook_trampoline(const struct su_hook *hook, struct su_transform
   SU_TRY_CATCH(status, su_const_add_name_and_type(transform, name_index, desc_index, &name_and_type_index), exit);
   SU_TRY_CATCH(status, su_const_add_methodref(transform, transform->this_class, name_and_type_index, &jump_index), exit);
 
-  struct su_insn *first = code.instructions;
+  struct su_insn *position = code.instructions;
+  u2 base = 0;
+
+  if (hook->point == SU_HOOK_TAIL) {
+    struct su_insn *last_return = NULL;
+    for (struct su_insn *insn = code.instructions; insn != NULL; insn = insn->next) {
+      if (insn->type == SU_INSN && su_hook_is_return(insn->opcode))
+        last_return = insn;
+    }
+
+    if (last_return == NULL) {
+      status = SU_CLASS_CODE_MISSING;
+      goto exit;
+    }
+
+    position = last_return;
+    base = su_hook_return_size(last_return->opcode);
+  }
+
   u2 slot = 0;
 
   if (!is_static) {
-    SU_TRY_CATCH(status, su_hook_load(&code, first, ALOAD, slot++), exit);
+    SU_TRY_CATCH(status, su_hook_load(&code, position, ALOAD, slot++), exit);
   }
 
   const char *type = hook->signature + 1;
@@ -185,7 +214,7 @@ enum su_error su_hook_trampoline(const struct su_hook *hook, struct su_transform
     if (*type != '\0')
       type++;
 
-    SU_TRY_CATCH(status, su_hook_load(&code, first, opcode, slot), exit);
+    SU_TRY_CATCH(status, su_hook_load(&code, position, opcode, slot), exit);
     slot += size;
   }
 
@@ -193,10 +222,10 @@ enum su_error su_hook_trampoline(const struct su_hook *hook, struct su_transform
   SU_TRY_CATCH(status, su_asm_insn(&call, is_static ? INVOKESTATIC : INVOKESPECIAL), exit);
 
   call->method.constant = jump_index;
-  SU_TRY_CATCH(status, su_asm_insert_before(&code.instructions, first, call), exit);
+  SU_TRY_CATCH(status, su_asm_insert_before(&code.instructions, position, call), exit);
 
-  if (code.max_stack < slot)
-    code.max_stack = slot;
+  if (code.max_stack < base + slot)
+    code.max_stack = (u2)(base + slot);
 
   SU_TRY_CATCH(status, su_code_build(&code, &assembled), exit);
 

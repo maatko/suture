@@ -14,8 +14,14 @@ enum su_hook_type {
   SU_HOOK_TRAMPOLINE
 };
 
+enum su_hook_point {
+  SU_HOOK_HEAD,
+  SU_HOOK_TAIL
+};
+
 struct su_hook {
   enum su_hook_type type;
+  enum su_hook_point point;
 
   char *name;
   char *signature;

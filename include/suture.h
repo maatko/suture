@@ -2,6 +2,7 @@
 #define SUTURE_H
 
 #include <suture/error.h>
+#include <suture/hook.h>
 #include <suture/types.h>
 
 #include <jni.h>
@@ -31,9 +32,9 @@ enum su_error su_detour(struct su_env *env, const char *class_name, const char *
 
 enum su_error su_mdetour(struct su_env *env, jmethodID method, jmethodID *original_method, void *function);
 
-enum su_error su_trampoline(struct su_env *env, const char *class_name, const char *method_name, const char *method_signature, void *function);
+enum su_error su_trampoline(struct su_env *env, const char *class_name, const char *method_name, const char *method_signature, enum su_hook_point point, void *function);
 
-enum su_error su_mtrampoline(struct su_env *env, jmethodID method, void *function);
+enum su_error su_mtrampoline(struct su_env *env, jmethodID method, enum su_hook_point point, void *function);
 
 enum su_error su_transform(struct su_env *env);
 

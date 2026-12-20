@@ -25,7 +25,7 @@ the lifecycle follows four steps:
 
 **detour** — fully replaces a method. the original body is relocated to a generated private method (prefixed `__suture_jump__`), and the target is rewritten as `native` so it dispatches directly to your c function. a `jmethodID` to the relocated original is provided, allowing you to call through to it.
 
-**trampoline** — prepends a native call before the original method body. the library generates a private `native` method with the same parameter signature, inserts the argument loads and an invoke at the top of the original method's bytecode, and adjusts the stack and code attributes accordingly. the original code runs after your function returns.
+**trampoline** — injects a native call at a chosen point in a method without replacing it. the library generates a private `native` method with the same parameter signature, inserts the argument loads and an invoke into the original method's bytecode, and adjusts the stack and code attributes accordingly. the insertion point is `SU_HOOK_HEAD` (before the first instruction, so your function runs on entry) or `SU_HOOK_TAIL` (before the method's last return instruction, so your function runs just before it exits).
 
 ## building
 
@@ -95,7 +95,10 @@ cleanup:
 
 ### trampoline
 
-run code before a method without replacing it:
+run code at a chosen point in a method without replacing it. the insertion point is one of:
+
+- `SU_HOOK_HEAD` — before the first instruction, so your function runs on entry.
+- `SU_HOOK_TAIL` — before the method's last return instruction, so your function runs just before it exits.
 
 ```c
 static void JNICALL before_attack(JNIEnv *env, jobject self) {
@@ -109,7 +112,7 @@ enum su_error setup(struct su_env *env) {
     if (status != SU_OK)
         return status;
 
-    status = su_trampoline(env, "net/minecraft/client/Minecraft", "startAttack", "()V", before_attack);
+    status = su_trampoline(env, "net/minecraft/client/Minecraft", "startAttack", "()V", SU_HOOK_HEAD, before_attack);
     if (status != SU_OK)
         goto cleanup;
 
@@ -131,7 +134,7 @@ if you already have a `jmethodID`, use the `m`-prefixed variants:
 
 ```c
 su_mdetour(&env, method, &original, hook);
-su_mtrampoline(&env, method, before);
+su_mtrampoline(&env, method, SU_HOOK_HEAD, before);
 ```
 
 ## api
