@@ -66,3 +66,11 @@ test_malformed = executable(
 	dependencies: suturedep
 )
 test('malformed', test_malformed)
+
+test_before = executable(
+	'test_before', 'src/test_before.c',
+	include_directories: test_inc,
+	link_with: testutil,
+	dependencies: suturedep
+)
+test('before', test_before, args: [classes['Sample']])

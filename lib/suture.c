@@ -134,7 +134,7 @@ enum su_error su_init(struct su_env *env) {
   return status;
 }
 
-static enum su_error su_create_hook(struct su_env *env, enum su_hook_type type, enum su_hook_point point, const char *class_name, const char *method_name, const char *method_signature, jmethodID *original, void *function) {
+static enum su_error su_hook_reserve(struct su_env *env, const char *method_name, const char *method_signature, const char *class_name, struct su_class **klass_out, struct su_hook **hook_out) {
   if (method_name[0] == '<')
     return SU_DETOUR_INVALID_TARGET;
   if (method_signature[0] != '(' || strchr(method_signature, ')') == NULL)
@@ -155,6 +155,20 @@ static enum su_error su_create_hook(struct su_env *env, enum su_hook_type type, 
   klass->hooks = (struct su_hook *)hooks_data;
 
   struct su_hook *hook = &klass->hooks[klass->hooks_count];
+  memset(hook, 0, sizeof(struct su_hook));
+
+  *klass_out = klass;
+  *hook_out = hook;
+  return SU_OK;
+}
+
+static enum su_error su_create_hook(struct su_env *env, enum su_hook_type type, enum su_hook_point point, const char *class_name, const char *method_name, const char *method_signature, jmethodID *original, void *function) {
+  enum su_error status = SU_OK;
+
+  struct su_class *klass = NULL;
+  struct su_hook *hook = NULL;
+  SU_TRY(status, su_hook_reserve(env, method_name, method_signature, class_name, &klass, &hook));
+
   hook->type = type;
   hook->point = point;
   hook->name = strdup(method_name);
@@ -169,6 +183,103 @@ static enum su_error su_create_hook(struct su_env *env, enum su_hook_type type, 
     SU_FREE(hook->signature);
     SU_FREE(hook->jump);
     SU_FREE(hook->jump_signature);
+    return SU_MEMORY_ALLOCATION_FAILURE;
+  }
+
+  klass->hooks_count++;
+  return SU_OK;
+}
+
+static char *su_before_descriptor(const struct su_source *sources, u2 sources_count) {
+  size_t length = 3;
+  for (u2 i = 0; i < sources_count; i++)
+    length += strlen(sources[i].descriptor);
+
+  char *descriptor = malloc(length + 1);
+  if (descriptor == NULL)
+    return NULL;
+
+  size_t cursor = 0;
+  descriptor[cursor++] = '(';
+
+  for (u2 i = 0; i < sources_count; i++) {
+    const size_t size = strlen(sources[i].descriptor);
+    memcpy(descriptor + cursor, sources[i].descriptor, size);
+    cursor += size;
+  }
+
+  descriptor[cursor++] = ')';
+  descriptor[cursor++] = 'V';
+  descriptor[cursor] = '\0';
+
+  return descriptor;
+}
+
+static void su_free_sources(struct su_source *sources, u2 sources_count) {
+  if (sources == NULL)
+    return;
+
+  for (u2 i = 0; i < sources_count; i++)
+    free((void *)sources[i].descriptor);
+
+  free(sources);
+}
+
+static enum su_error su_create_before_hook(struct su_env *env, const char *class_name, const char *method_name, const char *method_signature, const struct su_site *site, const struct su_source *sources, u2 sources_count, void *function) {
+  enum su_error status = SU_OK;
+
+  struct su_class *klass = NULL;
+  struct su_hook *hook = NULL;
+  SU_TRY(status, su_hook_reserve(env, method_name, method_signature, class_name, &klass, &hook));
+
+  hook->type = SU_HOOK_BEFORE;
+  hook->before_opcode = site->opcode;
+  hook->before_occurrence = site->occurrence;
+  hook->name = strdup(method_name);
+  hook->signature = strdup(method_signature);
+  hook->jump = su_hook_jump_name(method_name);
+  hook->jump_signature = su_before_descriptor(sources, sources_count);
+  hook->function = function;
+
+  bool filter_ready = true;
+  if (site->owner != NULL && (hook->before_owner = strdup(site->owner)) == NULL)
+    filter_ready = false;
+  if (site->name != NULL && (hook->before_name = strdup(site->name)) == NULL)
+    filter_ready = false;
+  if (site->descriptor != NULL && (hook->before_desc = strdup(site->descriptor)) == NULL)
+    filter_ready = false;
+
+  if (sources_count > 0) {
+    hook->sources = calloc(sources_count, sizeof(struct su_source));
+    if (hook->sources != NULL) {
+      for (u2 i = 0; i < sources_count; i++) {
+        hook->sources[i].kind = sources[i].kind;
+        hook->sources[i].index = sources[i].index;
+        hook->sources[i].descriptor = strdup(sources[i].descriptor);
+
+        if (hook->sources[i].descriptor == NULL) {
+          hook->sources_count = (u2)(i + 1);
+          break;
+        }
+
+        hook->sources_count = (u2)(i + 1);
+      }
+    }
+  }
+
+  const bool sources_ready = sources_count == 0 || (hook->sources != NULL && hook->sources_count == sources_count && hook->sources[sources_count - 1].descriptor != NULL);
+
+  if (hook->name == NULL || hook->signature == NULL || hook->jump == NULL || hook->jump_signature == NULL || !sources_ready || !filter_ready) {
+    SU_FREE(hook->name);
+    SU_FREE(hook->signature);
+    SU_FREE(hook->jump);
+    SU_FREE(hook->jump_signature);
+    SU_FREE(hook->before_owner);
+    SU_FREE(hook->before_name);
+    SU_FREE(hook->before_desc);
+    su_free_sources(hook->sources, hook->sources_count);
+    hook->sources = NULL;
+    hook->sources_count = 0;
     return SU_MEMORY_ALLOCATION_FAILURE;
   }
 
@@ -252,6 +363,21 @@ exit:
   return status;
 }
 
+enum su_error su_before(struct su_env *env, const char *class_name, const char *method_name, const char *method_signature, const struct su_site *site, const struct su_source *sources, u2 sources_count, void *function) {
+  if (env == NULL || class_name == NULL || method_name == NULL || method_signature == NULL || site == NULL || function == NULL)
+    return SU_MISSING_REQUIRED_PARAMETERS;
+
+  if (sources_count > 0 && sources == NULL)
+    return SU_MISSING_REQUIRED_PARAMETERS;
+
+  for (u2 i = 0; i < sources_count; i++) {
+    if (sources[i].descriptor == NULL || sources[i].descriptor[0] == '\0')
+      return SU_MISSING_REQUIRED_PARAMETERS;
+  }
+
+  return su_create_before_hook(env, class_name, method_name, method_signature, site, sources, sources_count, function);
+}
+
 enum su_error su_transform(struct su_env *env) {
   enum su_error status = SU_OK;
   if (env == NULL)
@@ -294,7 +420,7 @@ enum su_error su_transform(struct su_env *env) {
       JNINativeMethod *method = &methods[j];
       method->fnPtr = hook->function;
 
-      if (hook->type == SU_HOOK_TRAMPOLINE) {
+      if (hook->type == SU_HOOK_TRAMPOLINE || hook->type == SU_HOOK_BEFORE) {
         method->name = hook->jump;
         method->signature = hook->jump_signature;
         continue;
@@ -371,6 +497,10 @@ enum su_error su_dispose(struct su_env *env) {
         SU_FREE(hook->signature);
         SU_FREE(hook->jump);
         SU_FREE(hook->jump_signature);
+        SU_FREE(hook->before_owner);
+        SU_FREE(hook->before_name);
+        SU_FREE(hook->before_desc);
+        su_free_sources(hook->sources, hook->sources_count);
       }
       SU_FREE(klass->hooks);
 

@@ -36,6 +36,8 @@ enum su_error su_trampoline(struct su_env *env, const char *class_name, const ch
 
 enum su_error su_mtrampoline(struct su_env *env, jmethodID method, enum su_hook_point point, void *function);
 
+enum su_error su_before(struct su_env *env, const char *class_name, const char *method_name, const char *method_signature, const struct su_site *site, const struct su_source *sources, u2 sources_count, void *function);
+
 enum su_error su_transform(struct su_env *env);
 
 enum su_error su_dispose(struct su_env *env);

@@ -18,6 +18,10 @@ public class Sample {
         return value;
     }
 
+    public static int sum(int a, int b) {
+        return Math.max(a, b) + Math.min(a, b);
+    }
+
     public static int dispatch(int op, int x) {
         try {
             switch (op) {

@@ -5,25 +5,8 @@
 #include <suture/tracker.h>
 #include <suture/types.h>
 
+#include "constant.h"
 #include "internal.h"
-
-#define CONSTANT_Class 7
-#define CONSTANT_Fieldref 9
-#define CONSTANT_Methodref 10
-#define CONSTANT_InterfaceMethodref 11
-#define CONSTANT_String 8
-#define CONSTANT_Integer 3
-#define CONSTANT_Float 4
-#define CONSTANT_Long 5
-#define CONSTANT_Double 6
-#define CONSTANT_NameAndType 12
-#define CONSTANT_Utf8 1
-#define CONSTANT_MethodHandle 15
-#define CONSTANT_MethodType 16
-#define CONSTANT_Dynamic 17
-#define CONSTANT_InvokeDynamic 18
-#define CONSTANT_Module 19
-#define CONSTANT_Package 20
 
 void JNICALL su_transform_class_file_load_hook(jvmtiEnv *jvmti, JNIEnv *jni, jclass class_being_redefined, jobject loader, const char *name, jobject protection_domain, jint class_data_len, const unsigned char *class_data, jint *new_class_data_len, unsigned char **new_class_data) {
   struct su_env *env = NULL;
@@ -82,6 +65,9 @@ void JNICALL su_transform_class_file_load_hook(jvmtiEnv *jvmti, JNIEnv *jni, jcl
         break;
       case SU_HOOK_TRAMPOLINE:
         SU_TRY_CATCH(status, su_hook_trampoline(hook, &transform, method), exit);
+        break;
+      case SU_HOOK_BEFORE:
+        SU_TRY_CATCH(status, su_hook_before(hook, &transform, method), exit);
         break;
     }
   }
@@ -161,31 +147,31 @@ enum su_error su_transform_init(struct su_transform *transform, u1 *buffer, cons
     SU_TRY_CATCH(status, su_stream_r1(&stream, &tag, 0), exit);
 
     switch (tag) {
-      case CONSTANT_Class:
-      case CONSTANT_String:
-      case CONSTANT_MethodType:
-      case CONSTANT_Module:
-      case CONSTANT_Package:
+      case SU_CP_CLASS:
+      case SU_CP_STRING:
+      case SU_CP_METHOD_TYPE:
+      case SU_CP_MODULE:
+      case SU_CP_PACKAGE:
         SU_TRY_CATCH(status, su_transform_skip(&stream, sizeof(u2)), exit);
         break;
-      case CONSTANT_Fieldref:
-      case CONSTANT_Methodref:
-      case CONSTANT_InterfaceMethodref:
-      case CONSTANT_NameAndType:
-      case CONSTANT_Dynamic:
-      case CONSTANT_InvokeDynamic:
+      case SU_CP_FIELDREF:
+      case SU_CP_METHODREF:
+      case SU_CP_INTERFACE_METHODREF:
+      case SU_CP_NAME_AND_TYPE:
+      case SU_CP_DYNAMIC:
+      case SU_CP_INVOKE_DYNAMIC:
         SU_TRY_CATCH(status, su_transform_skip(&stream, sizeof(u2) * 2), exit);
         break;
-      case CONSTANT_Integer:
-      case CONSTANT_Float:
+      case SU_CP_INTEGER:
+      case SU_CP_FLOAT:
         SU_TRY_CATCH(status, su_transform_skip(&stream, sizeof(u4)), exit);
         break;
-      case CONSTANT_Long:
-      case CONSTANT_Double:
+      case SU_CP_LONG:
+      case SU_CP_DOUBLE:
         SU_TRY_CATCH(status, su_transform_skip(&stream, sizeof(u4) * 2), exit);
         i++;
         break;
-      case CONSTANT_Utf8: {
+      case SU_CP_UTF8: {
         u2 length;
         SU_TRY_CATCH(status, su_stream_r2(&stream, &length, 0), exit);
 
@@ -200,7 +186,7 @@ enum su_error su_transform_init(struct su_transform *transform, u1 *buffer, cons
 
         SU_TRY_CATCH(status, su_stream_rn(&stream, (u1 *)string, length, 0), exit);
       } break;
-      case CONSTANT_MethodHandle:
+      case SU_CP_METHOD_HANDLE:
         SU_TRY_CATCH(status, su_transform_skip(&stream, sizeof(u1) + sizeof(u2)), exit);
         break;
       default:
@@ -393,7 +379,7 @@ enum su_error su_const_add_utf8(struct su_transform *transform, const char *utf8
   data[1] = (u1)length;
   memcpy(data + sizeof(u2), utf8, length);
 
-  const enum su_error status = su_const_add(transform, CONSTANT_Utf8, data, (u4)(sizeof(u2) + length), string, cp_index);
+  const enum su_error status = su_const_add(transform, SU_CP_UTF8, data, (u4)(sizeof(u2) + length), string, cp_index);
   if (status != SU_OK)
     SU_FREE(string);
 
@@ -405,14 +391,14 @@ enum su_error su_const_add_name_and_type(struct su_transform *transform, const u
   if (transform == NULL)
     return SU_MISSING_REQUIRED_PARAMETERS;
 
-  return su_const_add_pair(transform, CONSTANT_NameAndType, name_index, desc_index, cp_index);
+  return su_const_add_pair(transform, SU_CP_NAME_AND_TYPE, name_index, desc_index, cp_index);
 }
 
 enum su_error su_const_add_methodref(struct su_transform *transform, const u2 class_index, const u2 name_and_type_index, u2 *cp_index) {
   if (transform == NULL)
     return SU_MISSING_REQUIRED_PARAMETERS;
 
-  return su_const_add_pair(transform, CONSTANT_Methodref, class_index, name_and_type_index, cp_index);
+  return su_const_add_pair(transform, SU_CP_METHODREF, class_index, name_and_type_index, cp_index);
 }
 
 enum su_error su_add_method(struct su_transform *transform, const char *name, const char *desc, const u2 access_flags, struct su_stream **stream) {

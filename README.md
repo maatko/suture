@@ -146,6 +146,65 @@ cleanup:
 }
 ```
 
+### before
+
+run native code before matching instructions inside a method. a `struct su_site` says *where* to fire (the constants live in `<suture/opcodes.h>`):
+
+- `opcode` — the instruction to match.
+- `owner` / `name` / `descriptor` — an optional callee filter for invokes; leave a field `NULL` to match anything. a filter only matches invoke instructions.
+- `occurrence` — `SU_MATCH_ALL` (the default) to fire before every match, or the 1-based position among the matches to pick a single site when the method has several identical calls.
+
+what your native receives is an ordered list of argument sources. each source is either a method local or an argument of the matched call, with its jvm type descriptor:
+
+- `SU_SOURCE_LOCAL` — `index` is the local slot.
+- `SU_SOURCE_ARGUMENT` — `index` is the 0-based argument of the matched invoke. suture spills the call's operands into scratch locals, hands your native the ones you asked for, then restores them so the original call runs untouched.
+
+```c
+#include <suture/opcodes.h>
+
+// the native is static and void; its parameters are derived from the sources,
+// so capturing a String argument gives `(JNIEnv *, jclass, jstring)`
+static void JNICALL before_send(JNIEnv *env, jclass owner, jstring message) {
+    // inspect the message about to be logged
+}
+
+enum su_error setup(struct su_env *env) {
+    enum su_error status = SU_OK;
+
+    status = su_init(env);
+    if (status != SU_OK)
+        return status;
+
+    struct su_site site = {
+        .opcode = INVOKEVIRTUAL,
+        .owner = "java/io/PrintStream",
+        .name = "println",
+        .descriptor = "(Ljava/lang/String;)V",
+        .occurrence = SU_MATCH_ALL,
+    };
+
+    struct su_source sources[] = {
+        { SU_SOURCE_ARGUMENT, 0, "Ljava/lang/String;" }, // the println argument
+    };
+
+    status = su_before(env, "net/minecraft/client/Minecraft", "tick", "(I)V", &site, sources, 1, before_send);
+    if (status != SU_OK)
+        goto cleanup;
+
+    status = su_transform(env);
+    if (status != SU_OK)
+        goto cleanup;
+
+    return SU_OK;
+
+cleanup:
+    su_dispose(env);
+    return status;
+}
+```
+
+the type descriptor picks the load (`I`/`J`/`F`/`D` or a reference like `Ljava/lang/String;`) and the matching parameter in the derived descriptor, which always returns `void`; for an argument source it must match the called method's real parameter type. the instruction is matched in its canonical form, so loads such as `iload_1` match when you pass `ILOAD`. argument capture needs a fall-through path into the matched instruction, which ordinary call sites have.
+
 ### hooking by method id
 
 if you already have a `jmethodID`, use the `m`-prefixed variants:
@@ -164,6 +223,7 @@ su_mtrampoline(&env, method, SU_HOOK_HEAD, before);
 | `su_mdetour` | register a detour hook by method id |
 | `su_trampoline` | register a trampoline hook by class and method name |
 | `su_mtrampoline` | register a trampoline hook by method id |
+| `su_before` | register a hook that runs before matching instructions, by class and method name |
 | `su_transform` | apply all registered hooks |
 | `su_dispose` | restore original classes and release resources |
 
