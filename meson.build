@@ -35,3 +35,7 @@ suturedep = declare_dependency(
 )
 
 meson.override_dependency('suture', suturedep)
+
+if not meson.is_subproject()
+	subdir('tests')
+endif
