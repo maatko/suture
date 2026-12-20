@@ -1,6 +1,4 @@
 #include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
 
 #include "test.h"
 #include "util.h"
@@ -25,8 +23,6 @@ static struct su_chunk *code_chunk_of(const struct su_method *method) {
   return NULL;
 }
 
-// parse a method's Code attribute, build it back out, and parse the result
-// again; the two parses must describe the same method
 static void test_code_round_trip(const u1 *class_bytes, const u4 class_len) {
   u1 *scratch = dup_bytes(class_bytes, class_len);
   CHECK(scratch != NULL);
@@ -49,7 +45,6 @@ static void test_code_round_trip(const u1 *class_bytes, const u4 class_len) {
     struct su_code code = { 0 };
     CHECK_OK(su_code_parse(&code, transform.constant_pool, transform.constant_pool_count, &input));
 
-    // a switch plus a try/catch means instructions, an exception entry, frames
     CHECK(count_insns(code.instructions) > 0);
     CHECK(code.exceptions_count > 0);
 

@@ -1,5 +1,4 @@
 #include <stdio.h>
-#include <stdlib.h>
 
 #include "test.h"
 #include "util.h"
@@ -53,18 +52,14 @@ static void test_detour(const u1 *class_bytes, const u4 class_len) {
         struct su_transform verify = { 0 };
         CHECK_OK(su_transform_init(&verify, rebuilt, rebuilt_len));
 
-        // detour adds the relocated original as a private method
         CHECK_EQ(verify.methods_count, original_methods + 1);
 
-        // the target is rewritten so the jvm dispatches straight to native code
         struct su_method *hooked = find_method(&verify, "add", "(II)I");
         CHECK(hooked != NULL);
         if (hooked != NULL)
           CHECK((method_flags(hooked) & ACC_NATIVE) != 0);
 
-        // and the original body now lives under the generated jump name
         CHECK(find_method(&verify, "__suture_jump__add", "(II)I") != NULL);
-
         su_transform_dispose(&verify);
       }
 

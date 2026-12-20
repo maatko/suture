@@ -1,6 +1,3 @@
-#include <stdio.h>
-#include <stdlib.h>
-
 #include "test.h"
 
 #include <suture/transform.h>
@@ -24,7 +21,6 @@ static void test_bad_magic(void) {
   su_transform_dispose(&transform);
 }
 
-// valid magic and version, but the stream ends before the constant pool count
 static void test_truncated_header(void) {
   u1 bytes[] = { 0xCA, 0xFE, 0xBA, 0xBE, 0x00, 0x00, 0x00, 0x34 };
 
@@ -33,7 +29,6 @@ static void test_truncated_header(void) {
   su_transform_dispose(&transform);
 }
 
-// constant pool claims entries that are not present in the stream
 static void test_truncated_constant_pool(void) {
   u1 bytes[] = { 0xCA, 0xFE, 0xBA, 0xBE, 0x00, 0x00, 0x00, 0x34, 0x00, 0x05 };
 
