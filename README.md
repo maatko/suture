@@ -50,6 +50,24 @@ meson setup build
 meson compile -C build
 ```
 
+## testing
+
+the test suite lives in `tests/` and is driven by meson. it exercises the pure bytecode core (streams, disassembly, assembly, code attributes, transforms and hooks), so it needs no running jvm — only `javac`, which compiles the sample classes in `tests/samples/` at build time.
+
+```sh
+meson test -C build
+```
+
+add `--print-errorlogs -v` to see the output of individual cases:
+
+```sh
+meson test -C build --print-errorlogs -v
+```
+
+the suites cover stream read/write and growth, class round-tripping, detour and trampoline hooks (including the `HEAD`/`TAIL` insertion points), a parse/build round-trip of a method with a switch and a try/catch, interface rejection, and malformed input handling.
+
+tests are never run as part of a compile — only `meson test` runs them. the leak check in each suite is active only when the memory tracker is compiled in (that is, when `NDEBUG` is not defined); the functional assertions run regardless of build type.
+
 ## usage
 
 all api functions return `enum su_error`. return values should always be checked — silently ignoring errors can leave the jvm in a partially hooked state that is difficult to diagnose.
